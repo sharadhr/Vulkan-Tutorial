@@ -2,7 +2,7 @@
 
 = Tooling
 
-This chapter covers essential tooling and techniques for developing, debugging, and distributing Vulkan applications, with a focus on using modern C++20 modules and the vk::raii namespace.
+This chapter covers essential tooling and techniques for developing, debugging, and distributing Vulkan applications, with a focus on using the vk::raii namespace.
 
 * xref:Building_a_Simple_Engine/Tooling/01_introduction.adoc[Introduction]
 * xref:Building_a_Simple_Engine/Tooling/02_cicd.adoc[CI/CD for Vulkan Projects]

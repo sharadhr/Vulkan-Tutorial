@@ -252,8 +252,11 @@ Here's an example of a hybrid approach:
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <exception>
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include <vulkan/vulkan_raii.hpp>
 
 class VulkanLoader {
 public:
@@ -378,8 +381,13 @@ Here's an example of a shader management system for a packaged application:
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+#include <vulkan/vulkan_raii.hpp>
 
 class ShaderManager {
 public:

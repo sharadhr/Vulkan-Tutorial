@@ -53,9 +53,8 @@ These extensions provide valuable tools for making your application more robust 
 
 === Putting It All Together
 
-Throughout this chapter, we've used modern C++20 modules and the vk::raii namespace for resource management. This approach offers several advantages:
+Throughout this chapter, we've used the vk::raii namespace for resource management. This approach offers several advantages:
 
-* Improved code organization with modules
 * Automatic resource cleanup with RAII
 * More readable and maintainable code
 * Better error handling with exceptions
@@ -64,8 +63,9 @@ Let's see how all these components can work together in a complete application:
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <array>
+#include <iostream>
+#include <vulkan/vulkan_raii.hpp>
 
 class VulkanApplication {
 public:

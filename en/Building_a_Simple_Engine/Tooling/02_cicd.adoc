@@ -116,8 +116,8 @@ Testing Vulkan applications presents unique challenges. Here are some approaches
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <iostream>
+#include <vulkan/vulkan_raii.hpp>
 
 // A testable function using vk::raii
 bool create_pipeline(vk::raii::Device& device,
@@ -152,8 +152,9 @@ For integration testing, consider creating a headless rendering mode that can ru
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <iostream>
+#include <string>
+#include <vulkan/vulkan_raii.hpp>
 
 class HeadlessRenderer {
 public:
