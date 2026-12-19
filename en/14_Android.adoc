@@ -199,6 +199,15 @@ android {
         targetSdkVersion 33
         versionCode 1
         versionName "1.0"
+
+        externalNativeBuild {
+            cmake {
+                arguments "-DENABLE_CPP20_MODULE=${project.findProperty('cpp20Module') ?: 'OFF'}"
+                if (project.findProperty('stdlibModulesJson')) {
+                    arguments "-DCMAKE_CXX_STDLIB_MODULES_JSON=${project.findProperty('stdlibModulesJson')}"
+                }
+            }
+        }
     }
 
     buildTypes {
@@ -216,11 +225,11 @@ android {
     externalNativeBuild {
         cmake {
             path "src/main/cpp/CMakeLists.txt"
-            version "3.22.1"
+            version "3.28.0+"
         }
     }
 
-    ndkVersion "25.2.9519653"
+    ndkVersion "30.0.16248370"
 
     // Use assets from the main project and locally compiled shaders
     sourceSets {
@@ -256,10 +265,22 @@ dependencies {
 Key points:
 
 * We specify the minimum SDK version as 24 (Android 7.0) for Vulkan support.
-* We configure CMake to build our native code.
+* We configure CMake to build our native code, with CMake 3.28 or later.
+* We choose between the Vulkan-Hpp headers and its C{pp}20 module.
 * We include the game-activity dependency for better performance.
 * We set up asset directories to reference the main project's assets and locally compiled shaders.
 * This approach avoids duplicating assets and ensures we're using the latest versions.
+
+By default, the chapter uses the Vulkan-Hpp headers. To import the Vulkan-Hpp module instead, build with
+`-Pcpp20Module=ON`. This needs:
+
+* CMake 4.5 or later, with Ninja 1.11 or later. The CMake packages in the Android SDK are older, so install CMake
+separately and set `cmake.dir` in `local.properties` to its directory.
+* libc{pp}'s module metadata for the Android target, `libc{pp}.modules.json`, which CMake needs to build `import std;`.
+Pass its path with `-PstdlibModulesJson`.
+
+NOTE: The NDK doesn't provide libc{pp}'s module metadata for Android targets yet, so the module can't be built with the
+NDK alone. See https://github.com/android/ndk/issues/2174[android/ndk#2174] for progress.
 
 === CMake Configuration
 
@@ -269,14 +290,34 @@ Let's examine our CMakeLists.txt file, which is the heart of our native code con
 
 [source,cmake]
 ----
-cmake_minimum_required(VERSION 3.22.1)
+cmake_minimum_required(VERSION 3.28)
 
 project(vulkan_tutorial_android)
 
 # Set the path to the main CMakeLists.txt relative to this file
 set(MAIN_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../CMakeLists.txt")
 
-# Find the Vulkan package
+# Choose how the chapter uses Vulkan-Hpp: OFF includes the headers, ON imports the C++20 module
+option(ENABLE_CPP20_MODULE "Import the Vulkan-Hpp C++20 module instead of including the headers" OFF)
+
+# Vulkan-Headers builds its module only when the chapter imports it
+set(VULKAN_HEADERS_ENABLE_MODULE ${ENABLE_CPP20_MODULE} CACHE BOOL "Build the Vulkan-Hpp C++ named modules" FORCE)
+if(NOT ENABLE_CPP20_MODULE)
+    # Without the module, build no C++ modules at all
+    set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+endif()
+
+# Vulkan-Headers provides the Vulkan and Vulkan-Hpp headers as Vulkan::Headers, and,
+# when CMake can build `import std;`, the Vulkan-Hpp C++20 module as Vulkan::HppModule
+include(FetchContent)
+FetchContent_Declare(vulkan-headers
+    GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers.git
+    GIT_TAG v1.4.372
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(vulkan-headers)
+
+# Find the Vulkan package, for the NDK's Vulkan library
 find_package(Vulkan REQUIRED)
 
 # Set up shader compilation tools
@@ -312,30 +353,20 @@ include_directories(${ANDROID_NDK}/sources/android/game-activity/include)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# (Optional) Add the Vulkan C++ module when ENABLE_CPP20_MODULE=ON
-add_library(VulkanCppModule SHARED)
-target_compile_definitions(VulkanCppModule
-    PUBLIC VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
+set(VULKAN_HPP_DEFINITIONS
+  VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1
+  VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
+  VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS
 )
-target_include_directories(VulkanCppModule
-    PRIVATE
-    "${Vulkan_INCLUDE_DIR}"
-)
-target_link_libraries(VulkanCppModule
-    PUBLIC
-    ${Vulkan_LIBRARIES}
-)
-set_target_properties(VulkanCppModule PROPERTIES CXX_STANDARD 20)
 
-# Set up the C++ module file set
-target_sources(VulkanCppModule
-    PUBLIC
-    FILE_SET cxx_modules TYPE CXX_MODULES
-    BASE_DIRS
-    "${Vulkan_INCLUDE_DIR}"
-    FILES
-    "${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm"
-)
+if(ENABLE_CPP20_MODULE)
+  if(NOT TARGET Vulkan::HppModule)
+    message(FATAL_ERROR "ENABLE_CPP20_MODULE is ON, but this toolchain cannot build `import std;`. "
+      "Configure with -DENABLE_CPP20_MODULE=OFF to use the headers instead.")
+  endif()
+  # PUBLIC so that these are propagated to the chapter's code
+  target_compile_definitions(Vulkan-HppModule PUBLIC ${VULKAN_HPP_DEFINITIONS})
+endif()
 
 # Set up shader compilation for 34_android
 set(SHADER_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../attachments")
@@ -370,25 +401,32 @@ add_dependencies(vulkan_tutorial_android android_shaders)
 # Set include directories
 target_include_directories(vulkan_tutorial_android PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${Vulkan_INCLUDE_DIR}
     ${ANDROID_NDK}/sources/android/game-activity/include
 )
 
 # Link against libraries
 target_link_libraries(vulkan_tutorial_android
-    VulkanCppModule
     game-activity::game-activity
     android
     log
     ${Vulkan_LIBRARIES}
 )
+
+if(ENABLE_CPP20_MODULE)
+    target_link_libraries(vulkan_tutorial_android Vulkan::HppModule)
+    set_target_properties(vulkan_tutorial_android PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    target_compile_definitions(vulkan_tutorial_android PRIVATE USE_CPP20_MODULES=1)
+else()
+    target_link_libraries(vulkan_tutorial_android Vulkan::Headers)
+    target_compile_definitions(vulkan_tutorial_android PRIVATE ${VULKAN_HPP_DEFINITIONS})
+endif()
 ----
 
 Key points:
 
-* We find the Vulkan package and include the game-activity library instead of native_app_glue.
+* We fetch Vulkan-Headers for the Vulkan and Vulkan-Hpp headers, find the NDK's Vulkan library, and include the game-activity library instead of native_app_glue.
 * We set up shader compilation tools and define a function to compile shaders.
-* We set the C{pp} standard to C{pp}20 and optionally create a Vulkan C{pp} module (recommended) when modules are enabled.
+* We set the C{pp} standard to C{pp}20, and link either the Vulkan-Hpp headers or, with `ENABLE_CPP20_MODULE=ON`, the Vulkan-Hpp module.
 * We set up shader compilation for the 34_android chapter, copying shader source files from the main project.
 * We add the main native library, which uses the 34_android.cpp file from the main project and a bridge file to connect with GameActivity.
 * We link against the necessary libraries, including game-activity.

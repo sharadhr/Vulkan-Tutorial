@@ -537,7 +537,24 @@ jobs:
           echo "Android SDK location: $ANDROID_SDK_ROOT"
           echo "Android NDK location: $ANDROID_NDK_ROOT"
 
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install "cmake;4.0.2"
+          # The ndkVersion in attachments/android/app/build.gradle
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install "ndk;30.0.16248370"
+
+      # Gradle uses this native CMake through cmake.dir; `import std` requires CMake 4.5
+      - name: Setup CMake
+        uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: latest
+
+      - name: Point Gradle at the native CMake
+        working-directory: ${{github.workspace}}/attachments/android
+        run: |
+          CMAKE_DIR="$(dirname "$(dirname "$(command -v cmake)")")"
+          echo "cmake.dir=$CMAKE_DIR" >> local.properties
+          # Gradle uses the Ninja next to CMake, falling back to the SDK's, which is too old for C++ modules
+          ln -sf "$(command -v ninja)" "$CMAKE_DIR/bin/ninja"
+          cmake --version
+          ninja --version
 
       - name: Install Vulkan SDK and glslangValidator
         run: |

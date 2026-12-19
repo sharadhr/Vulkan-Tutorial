@@ -1,7 +1,4 @@
-cmake_minimum_required(VERSION 3.22.1)
-
-# Enable C++ module dependency scanning
-set(CMAKE_CXX_SCAN_FOR_MODULES ON)
+cmake_minimum_required(VERSION 3.28)
 
 project(vulkan_tutorial_android)
 
@@ -11,10 +8,34 @@ set(MAIN_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../CMakeLists.tx
 # Add the parent project's cmake folder to the module path
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../attachments/CMake")
 
-# Find the Vulkan package
+# Choose how the chapter uses Vulkan-Hpp: OFF includes the headers, ON imports the C++20 module (`import vulkan;`)
+option(ENABLE_CPP20_MODULE "Import the Vulkan-Hpp C++20 module instead of including the headers" OFF)
+
+# Vulkan-Headers builds its module only when the chapter imports it
+set(VULKAN_HEADERS_ENABLE_MODULE ${ENABLE_CPP20_MODULE} CACHE BOOL "Build the Vulkan-Hpp C++ named modules" FORCE)
+if(NOT ENABLE_CPP20_MODULE)
+    # Without the module, build no C++ modules at all. CMake can otherwise find the build machine's standard
+    # library module instead of the NDK's, and try to build `import std;` from it for every target.
+    set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+endif()
+
+# Vulkan-Headers provides the Vulkan and Vulkan-Hpp headers as Vulkan::Headers. When CMAKE_CXX_STDLIB_MODULES_JSON
+# is set, so that CMake can build `import std;`, Vulkan-Headers also provides the Vulkan-Hpp C++20 module as
+# Vulkan::HppModule. The NDK doesn't provide libc++'s module metadata for Android yet
+# (https://github.com/android/ndk/issues/2174), so build.gradle passes it from -PstdlibModulesJson.
+# Fetched before find_package(Vulkan), so that the NDK's older headers don't provide Vulkan::Headers instead.
+include(FetchContent)
+FetchContent_Declare(vulkan-headers
+    GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers.git
+    GIT_TAG v1.4.372
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(vulkan-headers)
+
+# Find the Vulkan package, for the NDK's Vulkan library
 find_package(Vulkan REQUIRED)
 
-# Find the Vulkan-Hpp package
+# Find the Vulkan-Hpp package, for the vulkan_profiles.hpp stub in VulkanProfiles_INCLUDE_DIR
 find_package(VulkanHpp REQUIRED)
 
 # Find the tinyobjloader package
@@ -66,41 +87,23 @@ include_directories(${ANDROID_NDK}/sources/android/game-activity/include)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Add the Vulkan C++ module
-# Create a simple source file for VulkanCppModule
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/vulkan_cpp_module_stub.cpp" "// Auto-generated stub file for VulkanCppModule\n")
-
-add_library(VulkanCppModule SHARED "${CMAKE_CURRENT_BINARY_DIR}/vulkan_cpp_module_stub.cpp")
-target_compile_definitions(VulkanCppModule
-    PUBLIC VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
-)
-target_include_directories(VulkanCppModule
-    PRIVATE
-    "${Vulkan_INCLUDE_DIR}"
-    "${VulkanHpp_INCLUDE_DIRS}"
-)
-target_link_libraries(VulkanCppModule
-    PUBLIC
-    ${Vulkan_LIBRARIES}
-    VulkanHpp::VulkanHpp
-)
-set_target_properties(VulkanCppModule PROPERTIES CXX_STANDARD 20)
-
-# Set up the C++ module file set
-target_sources(VulkanCppModule
-    PUBLIC
-    FILE_SET cxx_modules TYPE CXX_MODULES
-    BASE_DIRS
-    "${VulkanHpp_CPPM_DIR}"
-    FILES
-    "${VulkanHpp_CPPM_DIR}/vulkan/vulkan.cppm"
+# Vulkan-Hpp configuration macros. With ENABLE_CPP20_MODULE=ON they are set on the module target,
+# which is compiled once with them.
+set(VULKAN_HPP_DEFINITIONS
+  VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1
+  VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
+  VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS
 )
 
-# Add the vulkan.cppm file directly as a source file
-target_sources(VulkanCppModule
-    PRIVATE
-    "${VulkanHpp_CPPM_DIR}/vulkan/vulkan.cppm"
-)
+if(ENABLE_CPP20_MODULE)
+  if(NOT TARGET Vulkan::HppModule)
+    # Requested, but not available: fail rather than silently use the headers
+    message(FATAL_ERROR "ENABLE_CPP20_MODULE is ON, but this toolchain cannot build `import std;`. "
+      "Configure with -DENABLE_CPP20_MODULE=OFF to use the headers instead.")
+  endif()
+  # PUBLIC so that these are propagated to the chapter's code
+  target_compile_definitions(Vulkan-HppModule PUBLIC ${VULKAN_HPP_DEFINITIONS})
+endif()
 
 # Set up shader compilation for all chapters
 set(SHADER_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../attachments")
@@ -152,23 +155,33 @@ add_library(vulkan_tutorial_android SHARED
 # Add dependency on shader compilation
 add_dependencies(vulkan_tutorial_android vulkan_tutorial_shaders)
 
-# Set include directories
+# Set include directories. The Vulkan headers come from Vulkan::Headers, not the NDK's Vulkan_INCLUDE_DIR,
+# whose older vulkan_core.h would otherwise be found before the one that matches Vulkan-Hpp.
 target_include_directories(vulkan_tutorial_android PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${Vulkan_INCLUDE_DIR}
     ${ANDROID_NDK}/sources/android/game-activity/include
     ${STB_INCLUDEDIR}
+    ${VulkanProfiles_INCLUDE_DIR}
 )
 
 # Link against libraries
 target_link_libraries(vulkan_tutorial_android
-    VulkanCppModule
     game-activity::game-activity
     android
     log
     ${Vulkan_LIBRARIES}
     glm::glm
 )
+
+if(ENABLE_CPP20_MODULE)
+    # Link the module, and make the chapter's source `import vulkan;` instead of including the headers
+    target_link_libraries(vulkan_tutorial_android Vulkan::HppModule)
+    set_target_properties(vulkan_tutorial_android PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    target_compile_definitions(vulkan_tutorial_android PRIVATE USE_CPP20_MODULES=1)
+else()
+    target_link_libraries(vulkan_tutorial_android Vulkan::Headers)
+    target_compile_definitions(vulkan_tutorial_android PRIVATE ${VULKAN_HPP_DEFINITIONS})
+endif()
 
 # Add chapter-specific libraries and definitions
 if(CHAPTER STREQUAL "34_android")
