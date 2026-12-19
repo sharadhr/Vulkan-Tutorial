@@ -2,14 +2,6 @@ cmake_minimum_required(VERSION 3.29)
 
 project(OpenXREngine VERSION 1.0.0 LANGUAGES CXX C)
 
-# Option to enable/disable Vulkan C++20 module support for this standalone project
-option(ENABLE_CPP20_MODULE "Enable C++ 20 module support for Vulkan in OpenXREngine" OFF)
-
-# Enable C++ module dependency scanning only when modules are enabled
-if(ENABLE_CPP20_MODULE)
-    set(CMAKE_CXX_SCAN_FOR_MODULES ON)
-endif()
-
 # Path to the base Simple Engine
 set(SIMPLE_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/../simple_engine")
 
@@ -31,54 +23,13 @@ if (NOT TARGET OpenXR::OpenXR AND TARGET OpenXR::openxr_loader)
     add_library(OpenXR::OpenXR ALIAS OpenXR::openxr_loader)
 endif()
 
-if(ENABLE_CPP20_MODULE)
-    # Set up Vulkan C++ module
-    add_library(VulkanCppModule)
-    add_library(Vulkan::cppm ALIAS VulkanCppModule)
-
-    target_compile_definitions(VulkanCppModule
-            PUBLIC VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
-    )
-    target_include_directories(VulkanCppModule
-            PUBLIC
-            "${Vulkan_INCLUDE_DIR}"
-            "${VulkanHpp_INCLUDE_DIRS}"
-    )
-    target_link_libraries(VulkanCppModule
-            PUBLIC
-            Vulkan::Vulkan
-    )
-
-    set_target_properties(VulkanCppModule PROPERTIES CXX_STANDARD 20)
-
-    target_sources(VulkanCppModule
-            PUBLIC
-            FILE_SET cxx_modules TYPE CXX_MODULES
-            BASE_DIRS
-            "${VulkanHpp_CPPM_DIR}"
-            FILES
-            "${VulkanHpp_CPPM_DIR}/vulkan/vulkan.cppm"
-    )
-
-    # MSVC-specific options to improve module support
-    if(MSVC)
-        target_compile_options(VulkanCppModule PRIVATE
-            /std:c++latest
-            /permissive-
-            /Zc:__cplusplus
-            /EHsc
-            /Zc:preprocessor
-        )
-    endif()
-else()
-    add_library(VulkanCppModule INTERFACE)
-    add_library(Vulkan::cppm ALIAS VulkanCppModule)
-    target_link_libraries(VulkanCppModule INTERFACE Vulkan::Vulkan)
-    target_compile_definitions(VulkanCppModule
-            INTERFACE VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
-    )
-    target_include_directories(VulkanCppModule INTERFACE "${VulkanHpp_INCLUDE_DIRS}")
-endif()
+# Vulkan and the Vulkan-Hpp headers, for the engine
+add_library(OpenXREngineVulkan INTERFACE)
+target_link_libraries(OpenXREngineVulkan INTERFACE Vulkan::Vulkan)
+target_compile_definitions(OpenXREngineVulkan
+        INTERFACE VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
+)
+target_include_directories(OpenXREngineVulkan INTERFACE "${VulkanHpp_INCLUDE_DIRS}")
 
 # Platform-specific settings
 # XR_COMPANION_WINDOW: ON  → desktop build with GLFW companion window (default on non-Android)
@@ -198,7 +149,7 @@ target_compile_definitions(OpenXREngine PRIVATE
 
 # Link libraries
 target_link_libraries(OpenXREngine PUBLIC
-    Vulkan::cppm
+    OpenXREngineVulkan
     glm::glm
     tinygltf::tinygltf
     KTX::ktx
