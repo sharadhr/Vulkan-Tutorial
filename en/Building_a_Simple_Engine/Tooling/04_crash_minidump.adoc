@@ -24,8 +24,13 @@ First, let's implement a basic crash handler that can catch unhandled exceptions
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <chrono>
+#include <exception>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <thread>
+#include <vulkan/vulkan_raii.hpp>
 
 // Global state for crash handling
 namespace crash_handler {
@@ -224,8 +229,11 @@ Below is a brief outline for generating minidumps with platform APIs (useful for
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <chrono>
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include <vulkan/vulkan_raii.hpp>
 
 namespace crash_handler {
     std::string app_name;
@@ -427,8 +435,9 @@ For production applications, you might want to automatically upload crash report
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <iostream>
+#include <string>
+#include <vulkan/vulkan_raii.hpp>
 #include <curl/curl.h>
 
 namespace crash_handler {

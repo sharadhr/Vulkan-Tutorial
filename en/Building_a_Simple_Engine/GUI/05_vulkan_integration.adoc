@@ -705,7 +705,7 @@ To encapsulate all the ImGui functionality in a way that works across different 
 // ImGuiUtil.h
 #pragma once
 
-import vulkan_hpp;
+#include <vulkan/vulkan_raii.hpp>
 #include <imgui.h>
 #include <functional>
 #include <memory>

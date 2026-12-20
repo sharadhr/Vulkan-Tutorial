@@ -9,14 +9,6 @@ project(SimpleEngine VERSION 1.0.0 LANGUAGES CXX C)
 # ─────────────────────────────────────────────────────────────────────────────
 option(ENABLE_COURSES "Build the Simple Engine course modules" OFF)
 
-# Option to enable/disable Vulkan C++20 module support for this standalone project
-option(ENABLE_CPP20_MODULE "Enable C++ 20 module support for Vulkan in SimpleEngine" OFF)
-
-# Enable C++ module dependency scanning only when modules are enabled
-if(ENABLE_CPP20_MODULE)
-    set(CMAKE_CXX_SCAN_FOR_MODULES ON)
-endif()
-
 # Add CMake module path for custom find modules
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/CMake")
 
@@ -29,69 +21,22 @@ find_package (KTX REQUIRED)
 # Find or download Vulkan-Hpp headers matching the Vulkan SDK/NDK version
 find_package(VulkanHpp REQUIRED)
 
-if(ENABLE_CPP20_MODULE)
-    # Set up Vulkan C++ module for this standalone project
-    add_library(VulkanCppModule)
-    add_library(Vulkan::cppm ALIAS VulkanCppModule)
-
-    target_compile_definitions(VulkanCppModule
-            PUBLIC VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
-    )
-    # Build include list — fetched Vulkan-Headers must come before the SDK
-    # include dir when the installed SDK is too old for VK_KHR_opacity_micromap.
-    # This should be reverted when SDK 351 is released.
-    set(_vkmod_incdirs)
-    if (DEFINED VULKAN_FETCHED_HEADERS_INCLUDE AND EXISTS "${VULKAN_FETCHED_HEADERS_INCLUDE}")
-        list(APPEND _vkmod_incdirs "${VULKAN_FETCHED_HEADERS_INCLUDE}")
-    endif ()
-    list(APPEND _vkmod_incdirs "${Vulkan_INCLUDE_DIR}" "${VulkanHpp_INCLUDE_DIRS}")
-    target_include_directories(VulkanCppModule PUBLIC ${_vkmod_incdirs})
-    unset(_vkmod_incdirs)
-    target_link_libraries(VulkanCppModule
-            PUBLIC
-            Vulkan::Vulkan
-    )
-
-    set_target_properties(VulkanCppModule PROPERTIES CXX_STANDARD 20)
-
-    target_sources(VulkanCppModule
-            PUBLIC
-            FILE_SET cxx_modules TYPE CXX_MODULES
-            BASE_DIRS
-            "${VulkanHpp_CPPM_DIR}"
-            FILES
-            "${VulkanHpp_CPPM_DIR}/vulkan/vulkan.cppm"
-    )
-
-    # MSVC-specific options to improve module support
-    if(MSVC)
-        target_compile_options(VulkanCppModule PRIVATE
-            /std:c++latest
-            /permissive-
-            /Zc:__cplusplus
-            /EHsc
-            /Zc:preprocessor
-        )
-    endif()
-else()
-    add_library(VulkanCppModule INTERFACE)
-    add_library(Vulkan::cppm ALIAS VulkanCppModule)
-    target_link_libraries(VulkanCppModule INTERFACE Vulkan::Vulkan)
-    target_compile_definitions(VulkanCppModule
-            INTERFACE VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
-    )
-    # Same header-ordering logic as the module path: fetched Vulkan-Headers must
-    # come before VulkanHpp_INCLUDE_DIRS so the newer vulkan_core.h is found
-    # first when the installed SDK is too old for VK_KHR_opacity_micromap.
-    # This section should be reverted when SDK 351 is released.
-    set(_vkmod_incdirs)
-    if (DEFINED VULKAN_FETCHED_HEADERS_INCLUDE AND EXISTS "${VULKAN_FETCHED_HEADERS_INCLUDE}")
-        list(APPEND _vkmod_incdirs "${VULKAN_FETCHED_HEADERS_INCLUDE}")
-    endif ()
-    list(APPEND _vkmod_incdirs "${VulkanHpp_INCLUDE_DIRS}")
-    target_include_directories(VulkanCppModule INTERFACE ${_vkmod_incdirs})
-    unset(_vkmod_incdirs)
-endif()
+# Vulkan and the Vulkan-Hpp headers, for the engine and its course modules
+add_library(SimpleEngineVulkan INTERFACE)
+target_link_libraries(SimpleEngineVulkan INTERFACE Vulkan::Vulkan)
+target_compile_definitions(SimpleEngineVulkan
+        INTERFACE VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
+)
+# Fetched Vulkan-Headers must come before VulkanHpp_INCLUDE_DIRS so the newer
+# vulkan_core.h is found first when the installed SDK is too old for
+# VK_KHR_opacity_micromap. This section should be reverted when SDK 351 is released.
+set(_vkmod_incdirs)
+if (DEFINED VULKAN_FETCHED_HEADERS_INCLUDE AND EXISTS "${VULKAN_FETCHED_HEADERS_INCLUDE}")
+    list(APPEND _vkmod_incdirs "${VULKAN_FETCHED_HEADERS_INCLUDE}")
+endif ()
+list(APPEND _vkmod_incdirs "${VulkanHpp_INCLUDE_DIRS}")
+target_include_directories(SimpleEngineVulkan INTERFACE ${_vkmod_incdirs})
+unset(_vkmod_incdirs)
 
 
 
@@ -248,13 +193,7 @@ target_compile_definitions(SimpleEngine PRIVATE
 )
 
 # Link libraries
-# Prefer the Vulkan C++ module target when available (configured at the parent level),
-# but fall back to the standard Vulkan library otherwise.
-if(TARGET Vulkan::cppm)
-    target_link_libraries(SimpleEngine PUBLIC Vulkan::cppm)
-else()
-    target_link_libraries(SimpleEngine PUBLIC Vulkan::Vulkan)
-endif()
+target_link_libraries(SimpleEngine PUBLIC SimpleEngineVulkan)
 
 target_link_libraries(SimpleEngine PUBLIC
     glm::glm

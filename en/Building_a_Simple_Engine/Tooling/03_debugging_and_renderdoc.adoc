@@ -18,7 +18,7 @@ The VK_KHR_debug_utils extension provides a comprehensive set of tools for debug
 * Insert debug markers
 * Set up debug messengers to receive validation layer messages
 
-Let's explore how to use these features with C++20 modules and vk::raii.
+Let's explore how to use these features with vk::raii.
 
 ==== Setting Up Debug Messaging
 
@@ -26,8 +26,9 @@ First, let's set up a debug messenger to receive validation layer messages:
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <iostream>
+#include <string>
+#include <vulkan/vulkan_raii.hpp>
 
 // Debug callback function
 VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(
@@ -200,8 +201,8 @@ You can integrate RenderDoc directly into your application using its in-applicat
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <iostream>
+#include <vulkan/vulkan_raii.hpp>
 
 #include <renderdoc_app.h>
 
@@ -279,8 +280,10 @@ Here's an example of setting up a debugging environment that combines these appr
 
 [source,cpp]
 ----
-import std;
-import vulkan_raii;
+#include <iostream>
+#include <string>
+#include <vector>
+#include <vulkan/vulkan_raii.hpp>
 
 class DebugManager {
 public:

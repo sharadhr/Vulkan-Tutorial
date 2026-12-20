@@ -17,7 +17,15 @@ android {
 
         externalNativeBuild {
             cmake {
-                arguments "-DCHAPTER=${project.findProperty('chapter') ?: '34_android'}"
+                arguments "-DCHAPTER=${project.findProperty('chapter') ?: '34_android'}",
+                        // Import the Vulkan-Hpp C++20 module instead of including the headers: -Pcpp20Module=ON
+                        "-DENABLE_CPP20_MODULE=${project.findProperty('cpp20Module') ?: 'OFF'}"
+                // The module needs `import std;`, so libc++'s module metadata for the Android target, which the
+                // NDK doesn't provide yet (https://github.com/android/ndk/issues/2174). Pass its path:
+                // -PstdlibModulesJson=<path to libc++.modules.json>
+                if (project.findProperty('stdlibModulesJson')) {
+                    arguments "-DCMAKE_CXX_STDLIB_MODULES_JSON=${project.findProperty('stdlibModulesJson')}"
+                }
                 abiFilters = project.findProperty('abiFilters')?.split(',') ?: ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']
             }
         }
@@ -38,11 +46,13 @@ android {
     externalNativeBuild {
         cmake {
             path "src/main/cpp/CMakeLists.txt"
-            version "4.0.2+"
+            // CMake 3.28 is the first with C++ modules. The Vulkan-Hpp module also needs `import std;`, so
+            // CMake 4.5 or later with Ninja 1.11 or later, from PATH or cmake.dir in local.properties
+            version "3.28.0+"
         }
     }
 
-    ndkVersion "28.1.13356709"
+    ndkVersion "30.0.16248370"
 
     // Use assets from the dedicated assets directory and locally compiled shaders
     sourceSets {

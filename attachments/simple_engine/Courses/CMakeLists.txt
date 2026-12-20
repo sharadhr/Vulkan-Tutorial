@@ -98,11 +98,7 @@ if(COURSE_SOURCES)
     endif()
 
     # Link against Vulkan (same path as the engine).
-    if(TARGET Vulkan::cppm)
-        target_link_libraries(SimpleEngineCourses PUBLIC Vulkan::cppm)
-    else()
-        target_link_libraries(SimpleEngineCourses PUBLIC Vulkan::Vulkan)
-    endif()
+    target_link_libraries(SimpleEngineCourses PUBLIC SimpleEngineVulkan)
 
     target_link_libraries(SimpleEngineCourses PUBLIC glm::glm)
 

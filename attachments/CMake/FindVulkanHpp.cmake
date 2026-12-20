@@ -265,7 +265,8 @@ if(NOT VulkanProfiles_INCLUDE_DIR)
     file(WRITE "${VulkanProfiles_INCLUDE_DIR}/vulkan/vulkan_profiles.hpp"
 "// Auto-generated vulkan_profiles.hpp stub file
 #pragma once
-#include <vulkan/vulkan.hpp>
+// Only the C types are needed, and Vulkan-Hpp may come from its C++20 module instead
+#include <vulkan/vulkan.h>
 
 namespace vp {
     // Stub implementation for Vulkan Profiles
